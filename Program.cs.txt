@@ -1,0 +1,515 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Threading;
+
+class Player
+{
+    public string Name;
+    public int Score;
+    public int Trials;
+
+    public Player(string playerName)
+    {
+        Name = playerName;
+        Score = 0;
+        Trials = 0;
+    }
+
+    public void AddScore(int points)
+    {
+        Score += points;
+    }
+}
+
+class Word
+{
+    public string SecretWord;
+    public char[] Hidden;
+    public List<char> GuessedLetters;
+
+    static Random random = new Random();
+
+    string[] easyWords =
+    {
+        "apple",
+        "stone",
+        "hello",
+        "green",
+        "school"
+    };
+
+    string[] mediumWords =
+    {
+        "good morning",
+        "time is money",
+        "once upon a time",
+        "practice makes perfect"
+    };
+
+    string[] hardWords =
+    {
+        "dr ahmed and eng dalia are the best",
+        "actions speak louder than words",
+        "learning programming takes patience and practice",
+        "never give up on your dreams",
+        "consistency leads to success"
+    };
+
+    public Word(int difficulty)
+    {
+        GuessedLetters = new List<char>();
+
+        SelectWord(difficulty);
+
+        Hidden = new char[SecretWord.Length];
+
+        for (int i = 0; i < SecretWord.Length; i++)
+        {
+            if (SecretWord[i] == ' ')
+                Hidden[i] = ' ';
+            else
+                Hidden[i] = '_';
+        }
+    }
+
+    public void SelectWord(int difficulty)
+    {
+        if (difficulty == 1)
+            SecretWord = easyWords[random.Next(easyWords.Length)];
+        else if (difficulty == 2)
+            SecretWord = mediumWords[random.Next(mediumWords.Length)];
+        else
+            SecretWord = hardWords[random.Next(hardWords.Length)];
+    }
+
+    public bool CheckLetter(char letter)
+    {
+        bool found = false;
+        letter = char.ToLower(letter);
+
+        if (!GuessedLetters.Contains(letter))
+            GuessedLetters.Add(letter);
+
+        for (int i = 0; i < SecretWord.Length; i++)
+        {
+            if (char.ToLower(SecretWord[i]) == letter)
+            {
+                Hidden[i] = SecretWord[i];
+                found = true;
+            }
+        }
+
+        return found;
+    }
+
+    public void RevealHint()
+    {
+        Random random = new Random();
+
+        List<int> hiddenIndexes = new List<int>();
+
+        for (int i = 0; i < Hidden.Length; i++)
+        {
+            if (Hidden[i] == '_')
+                hiddenIndexes.Add(i);
+        }
+
+        if (hiddenIndexes.Count > 0)
+        {
+            int randomIndex = hiddenIndexes[random.Next(hiddenIndexes.Count)];
+
+            char hintLetter = SecretWord[randomIndex];
+
+            CheckLetter(hintLetter);
+
+            Console.ForegroundColor = ConsoleColor.Yellow;
+            Console.WriteLine("\nHINT: Letter '" + hintLetter + "' revealed!");
+            Console.ResetColor();
+        }
+    }
+
+    public void DisplayWord()
+    {
+        for (int i = 0; i < Hidden.Length; i++)
+        {
+            Console.Write(Hidden[i] + " ");
+        }
+
+        Console.WriteLine();
+    }
+
+    public bool Completed()
+    {
+        for (int i = 0; i < Hidden.Length; i++)
+        {
+            if (Hidden[i] == '_')
+                return false;
+        }
+
+        return true;
+    }
+
+    public string GetSecretWord()
+    {
+        return SecretWord;
+    }
+}
+
+class Game
+{
+    private Word secretWord;
+    private int Trials;
+    private int maxWrongGuesses;
+    private char[] wrongLetters;
+    private Player player;
+
+    private int timeLimit;
+    private DateTime startTime;
+
+    private bool hintAsked;
+    private bool hintUsed;
+
+    public Game(int difficulty, Player p)
+    {
+        player = p;
+
+        secretWord = new Word(difficulty);
+
+        Trials = 0;
+        maxWrongGuesses = 6;
+
+        wrongLetters = new char[6];
+
+        hintAsked = false;
+        hintUsed = false;
+
+        // TIMER SETTINGS
+        if (difficulty == 1)
+            timeLimit = 30;
+        else if (difficulty == 2)
+            timeLimit = 45;
+        else
+            timeLimit = 60;
+
+        startTime = DateTime.Now;
+    }
+
+    public int GetRemainingTime()
+    {
+        int elapsed = (int)(DateTime.Now - startTime).TotalSeconds;
+        return timeLimit - elapsed;
+    }
+
+    public bool IsTimeOver()
+    {
+        return GetRemainingTime() <= 0;
+    }
+
+    public void CheckHintTime()
+    {
+        int remaining = GetRemainingTime();
+
+        if (!hintAsked && remaining <= timeLimit / 2)
+        {
+            hintAsked = true;
+
+            Console.ForegroundColor = ConsoleColor.Yellow;
+            Console.Write("\nHalf time reached! Do you want a hint? (yes/no): ");
+            Console.ResetColor();
+            string answer;
+
+            while (true)
+            {
+                answer = Console.ReadLine().ToLower();
+
+                if (answer == "yes")
+                {
+                    hintUsed = true;
+
+                    secretWord.RevealHint();
+
+                    player.Score -= 20;
+
+                    Console.ForegroundColor = ConsoleColor.Cyan;
+                    Console.WriteLine("-20 points for using hint!");
+                    Console.ResetColor();
+
+                    break;
+                }
+                else if (answer == "no")
+                {
+                    Console.WriteLine("No hint used.");
+                    break;
+                }
+                else
+                {
+                    Console.ForegroundColor = ConsoleColor.Red;
+                    Console.Write("Invalid input! Please enter yes or no: ");
+                    Console.ResetColor();
+                }
+            }
+        }
+    }
+
+    public bool AlreadyGuessed(char letter)
+    {
+        letter = char.ToLower(letter);
+
+        return secretWord.GuessedLetters.Contains(letter);
+    }
+
+    public void GuessLetter(char letter)
+    {
+        letter = char.ToLower(letter);
+
+        if (AlreadyGuessed(letter))
+        {
+            Console.WriteLine("You already tried this letter!");
+            return;
+        }
+
+        bool found = secretWord.CheckLetter(letter);
+
+        if (!found)
+        {
+            AddWrongLetter(letter);
+
+            Trials++;
+
+            player.Trials++;
+
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.WriteLine("Wrong guess!");
+            Console.ResetColor();
+        }
+        else
+        {
+            player.AddScore(10);
+
+            Console.ForegroundColor = ConsoleColor.Green;
+            Console.WriteLine("Correct guess!");
+            Console.ResetColor();
+        }
+    }
+
+    private void AddWrongLetter(char letter)
+    {
+        for (int i = 0; i < wrongLetters.Length; i++)
+        {
+            if (wrongLetters[i] == '\0')
+            {
+                wrongLetters[i] = letter;
+                break;
+            }
+        }
+    }
+
+    public void DrawHangman()
+    {
+        Console.WriteLine(" +---+");
+        Console.WriteLine(" |   |");
+
+        if (Trials >= 1)
+            Console.WriteLine(" O   |");
+        else
+            Console.WriteLine("     |");
+
+        if (Trials == 2)
+            Console.WriteLine(" |   |");
+        else if (Trials == 3)
+            Console.WriteLine("/|   |");
+        else if (Trials >= 4)
+            Console.WriteLine("/|\\  |");
+        else
+            Console.WriteLine("     |");
+
+        if (Trials == 5)
+            Console.WriteLine("/    |");
+        else if (Trials >= 6)
+            Console.WriteLine("/ \\  |");
+        else
+            Console.WriteLine("     |");
+
+        Console.WriteLine("     |");
+        Console.WriteLine("=========");
+    }
+
+    public void DisplayState()
+    {
+        Console.Clear();
+
+        DrawHangman();
+
+        Console.WriteLine();
+
+        secretWord.DisplayWord();
+
+        Console.WriteLine();
+
+        int remaining = GetRemainingTime();
+
+        if (remaining <= 10)
+            Console.ForegroundColor = ConsoleColor.Red;
+        else
+            Console.ForegroundColor = ConsoleColor.Cyan;
+
+        Console.WriteLine("Time Left: " + remaining + " sec");
+
+        Console.ResetColor();
+
+        Console.WriteLine("Wrong guesses: " + Trials + "/" + maxWrongGuesses);
+        Console.WriteLine("Remaining attempts: " + (maxWrongGuesses - Trials));
+
+        Console.WriteLine("Score: " + player.Score);
+
+        Console.Write("Wrong letters: ");
+
+        for (int i = 0; i < wrongLetters.Length; i++)
+        {
+            if (wrongLetters[i] != '\0')
+                Console.Write(wrongLetters[i] + " ");
+        }
+
+        Console.WriteLine();
+    }
+
+    public bool IsGameWon()
+    {
+        return secretWord.Completed();
+    }
+
+    public bool IsGameOver()
+    {
+        return Trials >= maxWrongGuesses || IsTimeOver();
+    }
+
+    public string GetAnswer()
+    {
+        return secretWord.GetSecretWord();
+    }
+}
+
+class Program
+{
+    static void Main()
+    {
+        Console.Title = "HANGMAN GAME";
+
+        Console.WriteLine("===== HANGMAN GAME =====\n");
+
+        Console.Write("Enter your name: ");
+
+        Player player = new Player(Console.ReadLine());
+
+        bool playAgain = true;
+
+        while (playAgain)
+        {
+            int difficulty;
+
+            while (true)
+            {
+                Console.WriteLine("\nChoose difficulty:");
+                Console.WriteLine("1 - Easy");
+                Console.WriteLine("2 - Medium");
+                Console.WriteLine("3 - Hard");
+
+                string input = Console.ReadLine();
+
+                if (int.TryParse(input, out difficulty) &&
+                    (difficulty == 1 || difficulty == 2 || difficulty == 3))
+                {
+                    break;
+                }
+
+                Console.WriteLine("Invalid input!");
+            }
+
+            Game game = new Game(difficulty, player);
+
+            Console.WriteLine("\nGame Started!");
+
+            Thread.Sleep(1000);
+
+            while (!game.IsGameOver() && !game.IsGameWon())
+            {
+                game.DisplayState();
+
+                game.CheckHintTime();
+
+                if (game.IsTimeOver())
+                    break;
+
+                char letter;
+
+                while (true)
+                {
+                    Console.Write("\nEnter a letter: ");
+
+                    string input = Console.ReadLine().ToLower();
+
+                    if (input.Length == 1 && char.IsLetter(input[0]))
+                    {
+                        letter = input[0];
+                        break;
+                    }
+
+                    Console.WriteLine("Invalid input!");
+                }
+
+                game.GuessLetter(letter);
+            }
+
+            Console.Clear();
+
+            game.DisplayState();
+
+            Console.WriteLine("\n========================");
+
+            if (game.IsGameWon())
+            {
+                Console.ForegroundColor = ConsoleColor.Green;
+
+                Console.WriteLine("\nYOU WIN!");
+
+                Console.ResetColor();
+
+                player.AddScore(50);
+            }
+            else
+            {
+                Console.ForegroundColor = ConsoleColor.Red;
+
+                Console.WriteLine("\nGAME OVER!");
+
+                Console.ResetColor();
+
+                Console.WriteLine("The word was: " + game.GetAnswer());
+            }
+
+            Console.WriteLine("\nFinal Score: " + player.Score);
+
+            int choice;
+
+            while (true)
+            {
+                Console.WriteLine("\n1 - Play Again");
+                Console.WriteLine("2 - Exit");
+
+                string input = Console.ReadLine();
+
+                if (int.TryParse(input, out choice) &&
+                    (choice == 1 || choice == 2))
+                {
+                    break;
+                }
+
+                Console.WriteLine("Invalid input!");
+            }
+
+            playAgain = (choice == 1);
+        }
+
+        Console.WriteLine("\nThanks for playing!");
+    }
+}
